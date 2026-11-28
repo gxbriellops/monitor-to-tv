@@ -142,9 +142,11 @@ wss.on('connection', async (ws) => {
     try {
       switch (type) {
         case 'navigate':
+          if (!browser.context) await browser.relaunch();
           await browser.navigate(payload.url);
           break;
         case 'home':
+          if (!browser.context) await browser.relaunch();
           await browser.goHome();
           break;
         case 'back':
@@ -198,6 +200,10 @@ wss.on('connection', async (ws) => {
         case 'browser:relaunch':
           await browser.relaunch();
           break;
+        case 'browser:close':
+          await browser.close();
+          await browser.emitState();
+          break;
       }
     } catch (err) {
       console.error(`[ws] Erro ao processar ${type}:`, err.message);
@@ -210,10 +216,14 @@ server.listen(PORT, '0.0.0.0', async () => {
   console.log(`\n📺 Monitor-to-TV rodando!`);
   console.log(`   Tela TV:          http://localhost:${PORT}/tv`);
   console.log(`   Controle Celular: http://${ip}:${PORT}/remote\n`);
-  try {
-    await browser.launch();
-  } catch (err) {
-    console.error('[browser] Falha ao abrir o Chrome:', err.message);
+  if (process.env.AUTO_LAUNCH_BROWSER !== '0') {
+    try {
+      await browser.launch();
+    } catch (err) {
+      console.error('[browser] Falha ao abrir o Chrome:', err.message);
+    }
+  } else {
+    console.log('[browser] AUTO_LAUNCH_BROWSER=0 — aguardando comando do celular para abrir a TV.');
   }
 });
 

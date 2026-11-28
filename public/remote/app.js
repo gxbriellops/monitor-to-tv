@@ -455,6 +455,12 @@ document.getElementById('btn-cancel-settings').onclick = () => {
   settingsModal.classList.add('hidden');
 };
 
+document.getElementById('btn-power-off-tv').onclick = () => {
+  send('browser:close');
+  settingsModal.classList.add('hidden');
+  showToast('Modo TV desligado');
+};
+
 document.getElementById('settings-form').onsubmit = async (e) => {
   e.preventDefault();
   const payload = {
