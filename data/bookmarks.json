@@ -1,0 +1,38 @@
+[
+  {
+    "id": "youtube",
+    "title": "YouTube",
+    "url": "https://www.youtube.com",
+    "color": "#FF0000"
+  },
+  {
+    "id": "netflix",
+    "title": "Netflix",
+    "url": "https://www.netflix.com",
+    "color": "#E50914"
+  },
+  {
+    "id": "twitch",
+    "title": "Twitch",
+    "url": "https://www.twitch.tv",
+    "color": "#9146FF"
+  },
+  {
+    "id": "primevideo",
+    "title": "Prime Video",
+    "url": "https://www.primevideo.com",
+    "color": "#00A8E1"
+  },
+  {
+    "id": "disneyplus",
+    "title": "Disney+",
+    "url": "https://www.disneyplus.com",
+    "color": "#113CCF"
+  },
+  {
+    "id": "google",
+    "title": "Google",
+    "url": "https://www.google.com",
+    "color": "#4285F4"
+  }
+]

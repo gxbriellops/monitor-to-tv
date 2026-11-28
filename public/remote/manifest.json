@@ -1,0 +1,8 @@
+{
+  "name": "Monitor TV Remote",
+  "short_name": "TV Remote",
+  "start_url": "/remote",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0f172a"
+}

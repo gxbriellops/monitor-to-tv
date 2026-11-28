@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor-to-TV</title>
+  <link rel="stylesheet" href="/tv/style.css" />
+</head>
+<body>
+  <div class="tv-shell">
+    <header class="tv-header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>Monitor TV</h1>
+      </div>
+      <div class="clock-wrap">
+        <div id="clock" class="clock">00:00</div>
+        <div id="date" class="date"></div>
+      </div>
+    </header>
+
+    <main class="tv-main">
+      <section class="apps-section">
+        <h2 class="section-title">Seus Sites e Apps</h2>
+        <div id="bookmarks-grid" class="bookmarks-grid"></div>
+      </section>
+
+      <aside class="qr-card">
+        <div class="qr-label">Controle pelo Celular</div>
+        <img id="qr-img" alt="QR Code do Controle Remoto" />
+        <div id="remote-url" class="remote-url">Conectando...</div>
+        <p class="qr-hint">Escaneie com a câmera do celular na mesma rede Wi-Fi</p>
+      </aside>
+    </main>
+  </div>
+  <script src="/tv/app.js"></script>
+</body>
+</html>

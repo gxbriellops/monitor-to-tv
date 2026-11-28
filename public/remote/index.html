@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="/remote/manifest.json" />
+  <title>Controle — Monitor TV</title>
+  <link rel="stylesheet" href="/remote/style.css" />
+</head>
+<body>
+  <div class="remote-app">
+    <header class="top-bar">
+      <div class="status-info">
+        <span id="ws-dot" class="ws-dot"></span>
+        <div class="page-meta">
+          <div id="page-title" class="page-title">Monitor TV</div>
+          <div id="page-url" class="page-url">Conectando...</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-home" class="icon-btn" title="Tela Inicial da TV">🏠</button>
+        <button id="btn-save-current" class="icon-btn" title="Salvar site atual">★</button>
+        <button id="btn-tabs" class="icon-btn tabs-btn" title="Abas">
+          🗂 <span id="tabs-count" class="badge">1</span>
+        </button>
+      </div>
+    </header>
+
+    <form id="url-form" class="url-bar">
+      <input id="url-input" type="text" placeholder="Digite um site ou pesquise no Google..." autocomplete="off" />
+      <button type="submit" class="go-btn">Ir</button>
+    </form>
+
+    <div id="relaunch-banner" class="relaunch-banner hidden">
+      <span>Chrome da TV fechado</span>
+      <button id="btn-relaunch-tv" type="button" class="small-btn primary">Reabrir TV</button>
+    </div>
+
+    <main class="panels">
+      <!-- PANEL 1: SITES SALVOS -->
+      <section id="panel-sites" class="panel active">
+        <div class="panel-header">
+          <h2>Sites Salvos</h2>
+          <div class="panel-header-actions">
+            <button id="btn-edit-bookmarks" class="small-btn">Editar</button>
+            <button id="btn-add-bookmark" class="small-btn primary">+ Novo</button>
+          </div>
+        </div>
+        <div id="bookmarks-list" class="bookmarks-list"></div>
+      </section>
+
+      <!-- PANEL 2: TOUCHPAD -->
+      <section id="panel-touchpad" class="panel">
+        <div class="nav-row">
+          <button data-cmd="back" class="pill-btn">◀ Voltar</button>
+          <button data-cmd="reload" class="pill-btn">↻</button>
+          <button data-cmd="forward" class="pill-btn">Avançar ▶</button>
+        </div>
+        <div class="touchpad-wrap">
+          <div id="touchpad" class="touchpad">
+            <span>Arraste para mover o cursor<br/>Toque para clicar</span>
+          </div>
+          <div id="scroll-strip" class="scroll-strip">
+            <span>▲<br/>R<br/>O<br/>L<br/>A<br/>R<br/>▼</span>
+          </div>
+        </div>
+        <div class="click-row">
+          <button id="btn-left-click" class="click-btn">Clique Esquerdo</button>
+          <button id="btn-right-click" class="click-btn">Clique Direito</button>
+        </div>
+      </section>
+
+      <!-- PANEL 3: CONTROLE TV / D-PAD -->
+      <section id="panel-dpad" class="panel">
+        <div class="dpad-grid">
+          <div></div>
+          <button data-key="ArrowUp" class="dpad-btn">▲</button>
+          <div></div>
+          <button data-key="ArrowLeft" class="dpad-btn">◀</button>
+          <button data-key="Enter" class="dpad-btn ok-btn">OK</button>
+          <button data-key="ArrowRight" class="dpad-btn">▶</button>
+          <div></div>
+          <button data-key="ArrowDown" class="dpad-btn">▼</button>
+          <div></div>
+        </div>
+
+        <div class="media-row">
+          <button data-key="j" class="media-btn" title="Voltar 10s">⏪ 10s</button>
+          <button data-key=" " class="media-btn primary" title="Play / Pause">⏯</button>
+          <button data-key="l" class="media-btn" title="Avançar 10s">10s ⏩</button>
+        </div>
+
+        <div class="media-row">
+          <button data-key="f" class="media-btn">⛶ Tela Cheia</button>
+          <button data-key="Escape" class="media-btn">ESC</button>
+        </div>
+
+        <div class="media-row media-row-compact">
+          <button data-key="c" class="media-btn">💬 Legenda</button>
+          <button data-key="m" class="media-btn">🔇 Vídeo</button>
+          <button data-key="Control+-" class="media-btn">🔍 -</button>
+          <button data-key="Control+=" class="media-btn">🔍 +</button>
+        </div>
+
+        <div class="volume-card">
+          <div class="volume-header">
+            <span>Volume do PC</span>
+            <span id="volume-label">--%</span>
+          </div>
+          <div class="volume-row">
+            <button id="btn-vol-down" class="vol-btn">🔉 -</button>
+            <button id="btn-vol-mute" class="vol-btn">🔇 Mudo</button>
+            <button id="btn-vol-up" class="vol-btn">🔊 +</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 4: TECLADO -->
+      <section id="panel-keyboard" class="panel">
+        <p class="kb-hint">Digite abaixo e toque em Enviar para digitar no campo focado da TV:</p>
+        <form id="kb-form" class="kb-form">
+          <input id="kb-input" type="text" placeholder="Digite o texto aqui..." autocomplete="off" />
+          <button type="submit" class="primary-btn">Enviar Texto</button>
+        </form>
+        <div class="kb-keys">
+          <button data-key="Enter" class="pill-btn">Enter ↵</button>
+          <button data-key="Backspace" class="pill-btn">⌫ Apagar</button>
+          <button data-key="Tab" class="pill-btn">Tab ⇥</button>
+          <button data-key=" " class="pill-btn">Espaço</button>
+          <button data-key="Escape" class="pill-btn">ESC</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-tab active" data-panel="panel-sites">★<span>Sites</span></button>
+      <button class="nav-tab" data-panel="panel-touchpad">🖱<span>Touchpad</span></button>
+      <button class="nav-tab" data-panel="panel-dpad">🎮<span>Controle</span></button>
+      <button class="nav-tab" data-panel="panel-keyboard">⌨<span>Teclado</span></button>
+    </nav>
+  </div>
+
+  <!-- MODAL: ABAS -->
+  <div id="tabs-modal" class="modal hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Abas Abertas</h3>
+        <button id="btn-new-tab" class="small-btn primary">+ Nova Aba</button>
+      </div>
+      <div id="tabs-list" class="tabs-list"></div>
+      <button id="btn-close-tabs" class="close-modal-btn">Fechar</button>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVO / EDITAR SITE -->
+  <div id="bookmark-modal" class="modal hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="bm-modal-title">Salvar Site</h3>
+      </div>
+      <form id="bookmark-form" class="modal-form">
+        <input id="bm-title" type="text" placeholder="Nome (ex.: YouTube)" required />
+        <input id="bm-url" type="text" placeholder="URL (ex.: youtube.com)" required />
+        <label class="color-picker-row" for="bm-color">
+          <span>Cor do card</span>
+          <input id="bm-color" type="color" value="#38bdf8" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-bm" class="pill-btn">Cancelar</button>
+          <button type="submit" class="primary-btn">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/remote/app.js"></script>
+</body>
+</html>
