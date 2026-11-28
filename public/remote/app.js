@@ -359,7 +359,7 @@ touchpad.addEventListener('touchmove', (e) => {
   if (e.touches.length === 2) {
     const avgY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
     if (lastTwoFingerY !== null) {
-      const dy = (lastTwoFingerY - avgY) * 4;
+      const dy = (avgY - lastTwoFingerY) * 4;
       if (Math.abs(dy) > 0.5) {
         send('mouse:scroll', { dx: 0, dy });
       }
@@ -411,7 +411,7 @@ scrollStrip.addEventListener('touchmove', (e) => {
   e.preventDefault();
   if (e.touches.length === 1 && lastScrollY !== null) {
     const y = e.touches[0].clientY;
-    const dy = (lastScrollY - y) * 6;
+    const dy = (y - lastScrollY) * 6;
     send('mouse:scroll', { dx: 0, dy });
     lastScrollY = y;
   }
