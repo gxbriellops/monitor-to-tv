@@ -327,6 +327,7 @@ document.getElementById('kb-form').onsubmit = (e) => {
 const touchpad = document.getElementById('touchpad');
 let lastTouch = null;
 let lastTwoFingerY = null;
+let twoFingerScrollAccum = 0;
 let moved = false;
 let lastTapTime = 0;
 let pendingDx = 0;
@@ -359,9 +360,12 @@ touchpad.addEventListener('touchmove', (e) => {
   if (e.touches.length === 2) {
     const avgY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
     if (lastTwoFingerY !== null) {
-      const dy = (avgY - lastTwoFingerY) * 4;
-      if (Math.abs(dy) > 0.5) {
-        send('mouse:scroll', { dx: 0, dy });
+      twoFingerScrollAccum += avgY - lastTwoFingerY;
+      const stepPx = 18;
+      if (Math.abs(twoFingerScrollAccum) >= stepPx) {
+        const steps = Math.trunc(twoFingerScrollAccum / stepPx);
+        twoFingerScrollAccum -= steps * stepPx;
+        send('mouse:scroll', { dx: 0, dy: steps * 30 });
       }
     }
     lastTwoFingerY = avgY;
@@ -404,19 +408,31 @@ document.getElementById('btn-right-click').onclick = () => send('mouse:click', {
 // Scroll strip logic
 const scrollStrip = document.getElementById('scroll-strip');
 let lastScrollY = null;
+let stripScrollAccum = 0;
 scrollStrip.addEventListener('touchstart', (e) => {
-  if (e.touches.length === 1) lastScrollY = e.touches[0].clientY;
+  if (e.touches.length === 1) {
+    lastScrollY = e.touches[0].clientY;
+    stripScrollAccum = 0;
+  }
 });
 scrollStrip.addEventListener('touchmove', (e) => {
   e.preventDefault();
   if (e.touches.length === 1 && lastScrollY !== null) {
     const y = e.touches[0].clientY;
-    const dy = (y - lastScrollY) * 6;
-    send('mouse:scroll', { dx: 0, dy });
+    stripScrollAccum += y - lastScrollY;
+    const stepPx = 14;
+    if (Math.abs(stripScrollAccum) >= stepPx) {
+      const steps = Math.trunc(stripScrollAccum / stepPx);
+      stripScrollAccum -= steps * stepPx;
+      send('mouse:scroll', { dx: 0, dy: steps * 30 });
+    }
     lastScrollY = y;
   }
 }, { passive: false });
-scrollStrip.addEventListener('touchend', () => { lastScrollY = null; });
+scrollStrip.addEventListener('touchend', () => {
+  lastScrollY = null;
+  stripScrollAccum = 0;
+});
 
 // Monitor & Standby settings modal
 const settingsModal = document.getElementById('settings-modal');
