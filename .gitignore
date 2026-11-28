@@ -1,3 +1,5 @@
 node_modules/
 data/chrome-profile/
+data/chrome-standby-profile*
+data/settings.json
 .DS_Store

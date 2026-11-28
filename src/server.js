@@ -6,6 +6,7 @@ import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { getBookmarks, addBookmark, updateBookmark, deleteBookmark } from './bookmarks.js';
 import { getVolumeState, volumeUp, volumeDown, toggleMute } from './volume.js';
+import { listMonitors, getSettings, saveSettings } from './monitors.js';
 import { BrowserController } from './browser.js';
 
 const PORT = Number(process.env.PORT || 3456);
@@ -28,13 +29,15 @@ app.use(express.json());
 
 app.use('/tv', express.static(path.join(PUBLIC_DIR, 'tv')));
 app.use('/remote', express.static(path.join(PUBLIC_DIR, 'remote')));
+app.use('/standby', express.static(path.join(PUBLIC_DIR, 'standby')));
 app.get('/', (_req, res) => res.redirect('/remote'));
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 
 const tvUrl = `http://127.0.0.1:${PORT}/tv`;
-const browser = new BrowserController(tvUrl);
+const standbyUrl = `http://127.0.0.1:${PORT}/standby`;
+const browser = new BrowserController(tvUrl, standbyUrl);
 
 function broadcast(type, payload) {
   const msg = JSON.stringify({ type, payload });
@@ -102,13 +105,30 @@ app.post('/api/relaunch', async (_req, res) => {
   }
 });
 
+app.get('/api/monitors', async (_req, res) => {
+  const [monitors, settings] = await Promise.all([listMonitors(), getSettings()]);
+  res.json({ monitors, settings });
+});
+
+app.put('/api/settings', async (req, res) => {
+  try {
+    const settings = await saveSettings(req.body || {});
+    broadcast('settings', settings);
+    await browser.applyDisplaySettings(settings);
+    res.json({ settings });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 wss.on('connection', async (ws) => {
-  const [state, bookmarks, volume] = await Promise.all([
+  const [state, bookmarks, volume, settings] = await Promise.all([
     browser.getState(),
     getBookmarks(),
-    getVolumeState()
+    getVolumeState(),
+    getSettings()
   ]);
-  ws.send(JSON.stringify({ type: 'init', payload: { state, bookmarks, volume } }));
+  ws.send(JSON.stringify({ type: 'init', payload: { state, bookmarks, volume, settings } }));
 
   ws.on('message', async (raw) => {
     let msg;

@@ -1,9 +1,12 @@
 import EventEmitter from 'node:events';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 import { normalizeUrl } from './bookmarks.js';
+import { listMonitors, getSettings } from './monitors.js';
 
 const PROFILE_DIR = path.resolve(process.cwd(), 'data/chrome-profile');
+const STANDBY_PROFILE_BASE = path.resolve(process.cwd(), 'data/chrome-standby-profile');
 const CHROME_PATH = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 
 const CURSOR_SCRIPT = `
@@ -43,14 +46,26 @@ const CURSOR_SCRIPT = `
 `;
 
 export class BrowserController extends EventEmitter {
-  constructor(tvUrl) {
+  constructor(tvUrl, standbyUrl) {
     super();
     this.tvUrl = tvUrl;
+    this.standbyUrl = standbyUrl;
     this.context = null;
     this.activePage = null;
     this.cursor = { x: 640, y: 360 };
     this.viewport = { w: 1920, h: 1080 };
     this._viewportUpdatedAt = 0;
+    this.standbyProcs = [];
+    this.currentTvMonitor = null;
+  }
+
+  _pickMonitor(monitors, preferredName) {
+    if (!monitors.length) return null;
+    return (
+      monitors.find((m) => m.name === preferredName) ||
+      monitors.find((m) => m.primary) ||
+      monitors[0]
+    );
   }
 
   async launch() {
@@ -59,17 +74,27 @@ export class BrowserController extends EventEmitter {
       return;
     }
 
+    const [settings, monitors] = await Promise.all([getSettings(), listMonitors()]);
+    const chosen = this._pickMonitor(monitors, settings.tvMonitor);
+    this.currentTvMonitor = chosen ? chosen.name : null;
+
+    const launchArgs = [
+      '--start-fullscreen',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-infobars'
+    ];
+    if (chosen) {
+      launchArgs.push(`--window-position=${chosen.x},${chosen.y}`);
+      launchArgs.push(`--window-size=${chosen.width},${chosen.height}`);
+    }
+
     this.context = await chromium.launchPersistentContext(PROFILE_DIR, {
       executablePath: CHROME_PATH,
       headless: false,
       viewport: null,
       ignoreDefaultArgs: ['--enable-automation'],
-      args: [
-        '--start-fullscreen',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-infobars'
-      ]
+      args: launchArgs
     });
 
     this.context.on('close', () => {
@@ -93,7 +118,66 @@ export class BrowserController extends EventEmitter {
 
     await this.activePage.goto(this.tvUrl, { waitUntil: 'domcontentloaded' });
     await this._refreshViewport(this.activePage);
+    await this.syncStandby(settings, monitors);
     this.emitState();
+  }
+
+  closeStandby() {
+    for (const proc of this.standbyProcs) {
+      try {
+        proc.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+    }
+    this.standbyProcs = [];
+  }
+
+  async syncStandby(settingsArg, monitorsArg) {
+    this.closeStandby();
+    if (process.env.NO_BROWSER === '1' || !this.standbyUrl) return;
+    const settings = settingsArg || (await getSettings());
+    if (!settings.standbyEnabled) return;
+
+    const monitors = monitorsArg || (await listMonitors());
+    if (monitors.length < 2) return;
+
+    const chosen = this._pickMonitor(monitors, settings.tvMonitor);
+    const others = monitors.filter((m) => !chosen || m.name !== chosen.name);
+    const url = `${this.standbyUrl}?theme=${encodeURIComponent(settings.standbyTheme || 'aurora')}`;
+
+    others.forEach((m, idx) => {
+      const proc = spawn(
+        CHROME_PATH,
+        [
+          `--user-data-dir=${STANDBY_PROFILE_BASE}-${idx}`,
+          `--app=${url}`,
+          `--window-position=${m.x},${m.y}`,
+          `--window-size=${m.width},${m.height}`,
+          '--start-fullscreen',
+          '--no-first-run',
+          '--no-default-browser-check'
+        ],
+        { stdio: 'ignore' }
+      );
+      this.standbyProcs.push(proc);
+    });
+  }
+
+  async applyDisplaySettings(settings) {
+    if (process.env.NO_BROWSER === '1') return;
+    const monitors = await listMonitors();
+    const chosen = this._pickMonitor(monitors, settings.tvMonitor);
+    const targetName = chosen ? chosen.name : null;
+
+    if (this.context && targetName !== this.currentTvMonitor) {
+      await this.context.close().catch(() => {});
+      this.context = null;
+      this.activePage = null;
+      await this.launch();
+    } else {
+      await this.syncStandby(settings, monitors);
+    }
   }
 
   async relaunch() {
@@ -288,6 +372,7 @@ export class BrowserController extends EventEmitter {
   }
 
   async close() {
+    this.closeStandby();
     if (this.context) {
       await this.context.close().catch(() => {});
       this.context = null;

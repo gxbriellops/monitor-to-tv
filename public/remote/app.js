@@ -418,4 +418,61 @@ scrollStrip.addEventListener('touchmove', (e) => {
 }, { passive: false });
 scrollStrip.addEventListener('touchend', () => { lastScrollY = null; });
 
+// Monitor & Standby settings modal
+const settingsModal = document.getElementById('settings-modal');
+const cfgMonitor = document.getElementById('cfg-monitor');
+const cfgStandby = document.getElementById('cfg-standby');
+const cfgTheme = document.getElementById('cfg-theme');
+
+document.getElementById('btn-settings').onclick = async () => {
+  try {
+    const res = await fetch('/api/monitors');
+    const { monitors = [], settings = {} } = await res.json();
+    cfgMonitor.innerHTML = '';
+    if (!monitors.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Monitor padrão';
+      cfgMonitor.appendChild(opt);
+    } else {
+      for (const m of monitors) {
+        const opt = document.createElement('option');
+        opt.value = m.name;
+        opt.textContent = `${m.name} (${m.width}x${m.height})${m.primary ? ' ★ Principal' : ''}`;
+        cfgMonitor.appendChild(opt);
+      }
+    }
+    if (settings.tvMonitor) cfgMonitor.value = settings.tvMonitor;
+    cfgStandby.checked = Boolean(settings.standbyEnabled);
+    cfgTheme.value = settings.standbyTheme || 'aurora';
+    settingsModal.classList.remove('hidden');
+  } catch {
+    showToast('Erro ao carregar monitores');
+  }
+};
+
+document.getElementById('btn-cancel-settings').onclick = () => {
+  settingsModal.classList.add('hidden');
+};
+
+document.getElementById('settings-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const payload = {
+    tvMonitor: cfgMonitor.value || null,
+    standbyEnabled: cfgStandby.checked,
+    standbyTheme: cfgTheme.value
+  };
+  const res = await fetch('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    settingsModal.classList.add('hidden');
+    showToast('Configuração de monitores aplicada!');
+  } else {
+    showToast('Erro ao aplicar configuração');
+  }
+};
+
 connectWs();

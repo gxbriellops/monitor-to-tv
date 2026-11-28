@@ -24,6 +24,7 @@
         <button id="btn-tabs" class="icon-btn tabs-btn" title="Abas">
           🗂 <span id="tabs-count" class="badge">1</span>
         </button>
+        <button id="btn-settings" class="icon-btn" title="Configurar Monitores">⚙️</button>
       </div>
     </header>
 
@@ -169,6 +170,38 @@
         <div class="modal-actions">
           <button type="button" id="btn-cancel-bm" class="pill-btn">Cancelar</button>
           <button type="submit" class="primary-btn">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIGURAR MONITORES -->
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Monitores e Standby</h3>
+      </div>
+      <form id="settings-form" class="modal-form">
+        <label class="field-group">
+          <span>Monitor da TV</span>
+          <select id="cfg-monitor"></select>
+        </label>
+        <label class="toggle-row" for="cfg-standby">
+          <span>Outro monitor em standby (wallpaper)</span>
+          <input id="cfg-standby" type="checkbox" />
+        </label>
+        <label class="field-group">
+          <span>Estilo do Standby</span>
+          <select id="cfg-theme">
+            <option value="aurora">Aurora (gradiente + relógio)</option>
+            <option value="sunset">Cinema Sunset (quente + relógio)</option>
+            <option value="clock">Relógio Minimalista</option>
+            <option value="black">Preto Puro (descanso)</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-settings" class="pill-btn">Cancelar</button>
+          <button type="submit" class="primary-btn">Aplicar</button>
         </div>
       </form>
     </div>

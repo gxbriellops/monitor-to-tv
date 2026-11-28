@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Standby — Monitor TV</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      cursor: none;
+      transition: background 0.6s ease;
+    }
+
+    body[data-theme="aurora"] {
+      background:
+        radial-gradient(circle at 20% 30%, rgba(56, 189, 248, 0.25), transparent 50%),
+        radial-gradient(circle at 80% 70%, rgba(139, 92, 246, 0.28), transparent 55%),
+        radial-gradient(circle at 50% 50%, #0f172a 0%, #020617 100%);
+      animation: breathe 16s ease-in-out infinite alternate;
+    }
+
+    body[data-theme="sunset"] {
+      background:
+        radial-gradient(circle at 25% 75%, rgba(249, 115, 22, 0.26), transparent 50%),
+        radial-gradient(circle at 75% 25%, rgba(236, 72, 153, 0.22), transparent 55%),
+        linear-gradient(160deg, #1c1018 0%, #09090b 100%);
+      animation: breathe 16s ease-in-out infinite alternate;
+    }
+
+    body[data-theme="clock"] {
+      background: #020617;
+    }
+
+    body[data-theme="black"] {
+      background: #000000;
+    }
+
+    body[data-theme="black"] .standby-content {
+      opacity: 0;
+    }
+
+    @keyframes breathe {
+      0% { filter: brightness(0.95) saturate(0.95); }
+      100% { filter: brightness(1.1) saturate(1.15); }
+    }
+
+    .standby-content {
+      text-align: center;
+      transition: opacity 0.5s ease;
+    }
+
+    .clock {
+      font-size: clamp(4rem, 11vw, 9rem);
+      font-weight: 200;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
+    }
+
+    .date {
+      margin-top: 12px;
+      font-size: clamp(1rem, 2vw, 1.5rem);
+      font-weight: 400;
+      color: rgba(226, 232, 240, 0.55);
+      text-transform: capitalize;
+    }
+  </style>
+</head>
+<body data-theme="aurora">
+  <div class="standby-content">
+    <div id="clock" class="clock">00:00</div>
+    <div id="date" class="date"></div>
+  </div>
+  <script>
+    const clockEl = document.getElementById('clock');
+    const dateEl = document.getElementById('date');
+
+    function updateClock() {
+      const now = new Date();
+      clockEl.textContent = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      dateEl.textContent = now.toLocaleDateString('pt-BR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long'
+      });
+    }
+
+    function applyTheme(theme) {
+      document.body.dataset.theme = theme || 'aurora';
+    }
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('theme')) applyTheme(params.get('theme'));
+
+    function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'init' && msg.payload?.settings?.standbyTheme) {
+            applyTheme(msg.payload.settings.standbyTheme);
+          } else if (msg.type === 'settings' && msg.payload?.standbyTheme) {
+            applyTheme(msg.payload.standbyTheme);
+          }
+        } catch {}
+      };
+      ws.onclose = () => setTimeout(connectWs, 3000);
+    }
+
+    updateClock();
+    setInterval(updateClock, 10000);
+    connectWs();
+  </script>
+</body>
+</html>
