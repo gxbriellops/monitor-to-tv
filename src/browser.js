@@ -1,62 +1,39 @@
 import EventEmitter from 'node:events';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { chromium } from 'playwright-core';
 import { normalizeUrl } from './bookmarks.js';
 import { listMonitors, getSettings } from './monitors.js';
 
-const PROFILE_DIR = path.resolve(process.cwd(), 'data/chrome-profile');
 const STANDBY_PROFILE_BASE = path.resolve(process.cwd(), 'data/chrome-standby-profile');
+const X11_HELPER = path.resolve(process.cwd(), 'src/x11_input.py');
 const CHROME_PATH = process.env.CHROME_PATH || '/usr/bin/google-chrome';
-
-const CURSOR_SCRIPT = `
-(() => {
-  if (window.__mtvCursorInit) return;
-  window.__mtvCursorInit = true;
-  const dot = document.createElement('div');
-  dot.id = '__mtv_cursor';
-  Object.assign(dot.style, {
-    position: 'fixed',
-    width: '20px',
-    height: '20px',
-    borderRadius: '50%',
-    background: 'rgba(56, 189, 248, 0.85)',
-    border: '2px solid #ffffff',
-    boxShadow: '0 0 12px rgba(0,0,0,0.6)',
-    pointerEvents: 'none',
-    zIndex: '2147483647',
-    transform: 'translate(-50%, -50%)',
-    transition: 'opacity 0.25s ease',
-    opacity: '0',
-    left: '50vw',
-    top: '50vh'
-  });
-  let hideTimer = null;
-  window.__mtvMoveCursor = (x, y) => {
-    if (!dot.isConnected && document.body) document.body.appendChild(dot);
-    dot.style.left = x + 'px';
-    dot.style.top = y + 'px';
-    dot.style.opacity = '1';
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => { dot.style.opacity = '0'; }, 2500);
-  };
-  if (document.body) document.body.appendChild(dot);
-  else document.addEventListener('DOMContentLoaded', () => document.body.appendChild(dot));
-})();
-`;
 
 export class BrowserController extends EventEmitter {
   constructor(tvUrl, standbyUrl) {
     super();
     this.tvUrl = tvUrl;
     this.standbyUrl = standbyUrl;
-    this.context = null;
-    this.activePage = null;
-    this.cursor = { x: 640, y: 360 };
-    this.viewport = { w: 1920, h: 1080 };
-    this._viewportUpdatedAt = 0;
+    this.context = null; // truthy when TV mode is active
+    this.inputProc = null;
     this.standbyProcs = [];
-    this.currentTvMonitor = null;
+    this.currentUrl = '';
+    this.currentTitle = 'Chrome (Modo Nativo)';
+  }
+
+  _ensureInputHelper() {
+    if (process.env.NO_BROWSER === '1') return null;
+    if (this.inputProc && !this.inputProc.killed) return this.inputProc;
+    this.inputProc = spawn('python3', [X11_HELPER], { stdio: ['pipe', 'ignore', 'pipe'] });
+    this.inputProc.on('exit', () => {
+      this.inputProc = null;
+    });
+    return this.inputProc;
+  }
+
+  _sendInput(cmd) {
+    const proc = this._ensureInputHelper();
+    if (!proc || !proc.stdin.writable) return;
+    proc.stdin.write(JSON.stringify(cmd) + '\n');
   }
 
   _pickMonitor(monitors, preferredName) {
@@ -68,58 +45,31 @@ export class BrowserController extends EventEmitter {
     );
   }
 
+  _openInRealChrome(url) {
+    if (process.env.NO_BROWSER === '1') return;
+    const proc = spawn(CHROME_PATH, [url], { detached: true, stdio: 'ignore' });
+    proc.unref();
+  }
+
   async launch() {
     if (process.env.NO_BROWSER === '1') {
       console.log('[browser] NO_BROWSER=1 — executando sem abrir o Chrome.');
       return;
     }
 
+    this._ensureInputHelper();
+    this.context = true;
+    this.currentUrl = this.tvUrl;
+    this.currentTitle = 'Monitor TV (Chrome)';
+    this._openInRealChrome(this.tvUrl);
+
     const [settings, monitors] = await Promise.all([getSettings(), listMonitors()]);
-    const chosen = this._pickMonitor(monitors, settings.tvMonitor);
-    this.currentTvMonitor = chosen ? chosen.name : null;
-
-    const launchArgs = [
-      '--start-fullscreen',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-infobars'
-    ];
-    if (chosen) {
-      launchArgs.push(`--window-position=${chosen.x},${chosen.y}`);
-      launchArgs.push(`--window-size=${chosen.width},${chosen.height}`);
-    }
-
-    this.context = await chromium.launchPersistentContext(PROFILE_DIR, {
-      executablePath: CHROME_PATH,
-      headless: false,
-      viewport: null,
-      ignoreDefaultArgs: ['--enable-automation'],
-      args: launchArgs
-    });
-
-    this.context.on('close', () => {
-      this.context = null;
-      this.activePage = null;
-      this.emitState();
-    });
-
-    await this.context.addInitScript(CURSOR_SCRIPT);
-
-    this.context.on('page', (page) => {
-      this._attachPageListeners(page);
-      this.activePage = page;
-      this._refreshViewport(page);
-      this.emitState();
-    });
-
-    const pages = this.context.pages();
-    this.activePage = pages[0] || (await this.context.newPage());
-    this._attachPageListeners(this.activePage);
-
-    await this.activePage.goto(this.tvUrl, { waitUntil: 'domcontentloaded' });
-    await this._refreshViewport(this.activePage);
     await this.syncStandby(settings, monitors);
     this.emitState();
+  }
+
+  async relaunch() {
+    await this.launch();
   }
 
   closeStandby() {
@@ -167,94 +117,23 @@ export class BrowserController extends EventEmitter {
   async applyDisplaySettings(settings) {
     if (process.env.NO_BROWSER === '1') return;
     const monitors = await listMonitors();
-    const chosen = this._pickMonitor(monitors, settings.tvMonitor);
-    const targetName = chosen ? chosen.name : null;
-
-    if (this.context && targetName !== this.currentTvMonitor) {
-      await this.context.close().catch(() => {});
-      this.context = null;
-      this.activePage = null;
-      await this.launch();
-    } else {
-      await this.syncStandby(settings, monitors);
-    }
-  }
-
-  async relaunch() {
-    if (!this.context) {
-      await this.launch();
-    }
-  }
-
-  async _refreshViewport(page) {
-    if (!page || page.isClosed()) return;
-    this._viewportUpdatedAt = Date.now();
-    try {
-      const dims = await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
-      if (dims && dims.w > 0 && dims.h > 0) {
-        this.viewport = dims;
-      }
-    } catch {
-      // keep cached viewport
-    }
-  }
-
-  _attachPageListeners(page) {
-    const notify = () => this.emitState();
-    page.on('framenavigated', (frame) => {
-      if (frame === page.mainFrame()) notify();
-    });
-    page.on('load', () => {
-      if (this.activePage === page) this._refreshViewport(page);
-      notify();
-    });
-    page.on('close', () => {
-      if (this.activePage === page) {
-        const remaining = this.context?.pages().filter((p) => !p.isClosed()) || [];
-        this.activePage = remaining[remaining.length - 1] || null;
-        if (this.activePage) this._refreshViewport(this.activePage);
-      }
-      notify();
-    });
-  }
-
-  async _ensureActivePage() {
-    if (!this.context) return null;
-    if (!this.activePage || this.activePage.isClosed()) {
-      const pages = this.context.pages().filter((p) => !p.isClosed());
-      this.activePage = pages[0] || (await this.context.newPage());
-    }
-    return this.activePage;
+    await this.syncStandby(settings, monitors);
   }
 
   async getState() {
-    if (!this.context) {
-      return { connected: false, activeIndex: 0, currentUrl: '', currentTitle: 'Chrome desconectado', tabs: [] };
-    }
-    const pages = this.context.pages().filter((p) => !p.isClosed());
-    const tabs = await Promise.all(
-      pages.map(async (p, index) => {
-        let title = '';
-        try {
-          title = await p.title();
-        } catch {
-          title = p.url();
-        }
-        return {
-          index,
-          title: title || p.url() || 'Nova aba',
-          url: p.url(),
-          active: p === this.activePage
-        };
-      })
-    );
-    const active = tabs.find((t) => t.active) || tabs[0];
     return {
-      connected: true,
-      activeIndex: active ? active.index : 0,
-      currentUrl: active ? active.url : '',
-      currentTitle: active ? active.title : '',
-      tabs
+      connected: Boolean(this.context) || process.env.NO_BROWSER !== '1',
+      activeIndex: 0,
+      currentUrl: this.currentUrl,
+      currentTitle: this.currentTitle,
+      tabs: [
+        {
+          index: 0,
+          title: this.currentTitle,
+          url: this.currentUrl || this.tvUrl,
+          active: true
+        }
+      ]
     };
   }
 
@@ -264,118 +143,87 @@ export class BrowserController extends EventEmitter {
   }
 
   async navigate(input) {
-    const page = await this._ensureActivePage();
-    if (!page) return;
     const url = normalizeUrl(input);
     if (!url) return;
-    await page.bringToFront();
-    await page.goto(url, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    this.context = true;
+    this.currentUrl = url;
+    try {
+      this.currentTitle = new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      this.currentTitle = url;
+    }
+    this._openInRealChrome(url);
     this.emitState();
   }
 
   async goHome() {
-    const page = await this._ensureActivePage();
-    if (!page) return;
-    await page.bringToFront();
-    await page.goto(this.tvUrl, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    this.context = true;
+    this.currentUrl = this.tvUrl;
+    this.currentTitle = 'Monitor TV';
+    this._openInRealChrome(this.tvUrl);
     this.emitState();
   }
 
   async goBack() {
-    const page = await this._ensureActivePage();
-    if (!page) return;
-    await page.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {});
-    this.emitState();
+    this._sendInput({ action: 'key', key: 'Alt+ArrowLeft' });
   }
 
   async goForward() {
-    const page = await this._ensureActivePage();
-    if (!page) return;
-    await page.goForward({ waitUntil: 'domcontentloaded' }).catch(() => {});
-    this.emitState();
+    this._sendInput({ action: 'key', key: 'Alt+ArrowRight' });
   }
 
   async reload() {
-    const page = await this._ensureActivePage();
-    if (!page) return;
-    await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
-    this.emitState();
+    this._sendInput({ action: 'key', key: 'Control+r' });
   }
 
   async newTab(url) {
-    if (!this.context) return;
-    const page = await this.context.newPage();
-    this.activePage = page;
-    await page.bringToFront();
-    await page.goto(url ? normalizeUrl(url) : this.tvUrl, { waitUntil: 'domcontentloaded' }).catch(() => {});
-    this.emitState();
-  }
-
-  async switchTab(index) {
-    if (!this.context) return;
-    const pages = this.context.pages().filter((p) => !p.isClosed());
-    const target = pages[index];
-    if (!target) return;
-    this.activePage = target;
-    await target.bringToFront();
-    this._refreshViewport(target);
-    this.emitState();
-  }
-
-  async closeTab(index) {
-    if (!this.context) return;
-    const pages = this.context.pages().filter((p) => !p.isClosed());
-    const target = pages[index];
-    if (!target) return;
-    if (pages.length === 1) {
-      await target.goto(this.tvUrl, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    if (url) {
+      await this.navigate(url);
     } else {
-      await target.close();
+      this._sendInput({ action: 'key', key: 'Control+t' });
     }
-    this.emitState();
+  }
+
+  async switchTab() {
+    this._sendInput({ action: 'key', key: 'Control+Tab' });
+  }
+
+  async closeTab() {
+    this._sendInput({ action: 'key', key: 'Control+w' });
   }
 
   async mouseMove(dx, dy) {
-    const page = await this._ensureActivePage();
-    if (!page) return;
-    if (Date.now() - this._viewportUpdatedAt > 5000) {
-      this._refreshViewport(page);
-    }
-    this.cursor.x = Math.max(0, Math.min(this.viewport.w - 1, this.cursor.x + dx));
-    this.cursor.y = Math.max(0, Math.min(this.viewport.h - 1, this.cursor.y + dy));
-    await page.mouse.move(this.cursor.x, this.cursor.y).catch(() => {});
-    page.evaluate(({ x, y }) => window.__mtvMoveCursor?.(x, y), this.cursor).catch(() => {});
+    this._sendInput({ action: 'move', dx, dy });
   }
 
   async mouseClick(button = 'left', clickCount = 1) {
-    const page = await this._ensureActivePage();
-    if (!page) return;
-    await page.mouse.click(this.cursor.x, this.cursor.y, { button, clickCount });
+    this._sendInput({ action: 'click', button, clickCount });
   }
 
   async mouseScroll(dx = 0, dy = 0) {
-    const page = await this._ensureActivePage();
-    if (!page) return;
-    await page.mouse.wheel(dx, dy);
+    this._sendInput({ action: 'scroll', dx, dy });
   }
 
   async keyPress(key) {
-    const page = await this._ensureActivePage();
-    if (!page || !key) return;
-    await page.keyboard.press(key);
+    if (!key) return;
+    this._sendInput({ action: 'key', key });
   }
 
   async keyType(text) {
-    const page = await this._ensureActivePage();
-    if (!page || !text) return;
-    await page.keyboard.type(text, { delay: 15 });
+    if (!text) return;
+    this._sendInput({ action: 'type', text });
   }
 
   async close() {
     this.closeStandby();
-    if (this.context) {
-      await this.context.close().catch(() => {});
-      this.context = null;
+    this.context = null;
+    if (this.inputProc) {
+      try {
+        this.inputProc.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+      this.inputProc = null;
     }
   }
 }
