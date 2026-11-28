@@ -1,6 +1,7 @@
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
@@ -203,6 +204,19 @@ wss.on('connection', async (ws) => {
         case 'browser:close':
           await browser.close();
           await browser.emitState();
+          break;
+        case 'system:stop-service':
+          await browser.close();
+          execFile('systemctl', ['--user', 'stop', 'monitor-to-tv.service'], () => {
+            process.exit(0);
+          });
+          break;
+        case 'system:poweroff':
+          await browser.close();
+          execFile('systemctl', ['poweroff'], (err) => {
+            if (err) console.error('[system] Erro ao desligar PC:', err.message);
+          });
+          execFile('systemctl', ['--user', 'stop', 'monitor-to-tv.service'], () => {});
           break;
       }
     } catch (err) {

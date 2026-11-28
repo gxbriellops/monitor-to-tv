@@ -477,6 +477,20 @@ document.getElementById('btn-power-off-tv').onclick = () => {
   showToast('Modo TV desligado');
 };
 
+document.getElementById('btn-stop-service').onclick = () => {
+  if (!confirm('Encerrar o serviço Monitor-to-TV no PC? Para religar depois, use o atalho no computador.')) return;
+  send('system:stop-service');
+  settingsModal.classList.add('hidden');
+  showToast('Encerrando serviço...');
+};
+
+document.getElementById('btn-poweroff-pc').onclick = () => {
+  if (!confirm('Tem certeza que deseja encerrar o serviço e DESLIGAR o PC agora?')) return;
+  send('system:poweroff');
+  settingsModal.classList.add('hidden');
+  showToast('Desligando o PC...');
+};
+
 document.getElementById('settings-form').onsubmit = async (e) => {
   e.preventDefault();
   const payload = {
